@@ -1,0 +1,38 @@
+# Build directories
+/build/
+build/
+cmake-build-*/
+/out/
+/Debug/
+/Release/
+out/
+
+# Object / library / binary artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.exe
+*.dll
+*.so
+*.dylib
+*.pdb
+*.ilk
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+
+# Runtime artifacts produced by the assignments
+*.bin
+*.pgm
+
+# Editors / IDEs
+.vscode/
+.vs/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
