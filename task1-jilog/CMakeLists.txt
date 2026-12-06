@@ -24,6 +24,7 @@ endif()
 add_library(jilog STATIC
     src/node.cpp
     src/reader.cpp
+    src/writer.cpp
 )
 target_include_directories(jilog PUBLIC include PRIVATE src)
 target_compile_features(jilog PUBLIC cxx_std_20)
