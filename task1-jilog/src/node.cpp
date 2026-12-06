@@ -4,7 +4,9 @@
 
 namespace jilog {
 
-node node::make_blank() { return node{}; }
+node node::make_blank() {
+    return node{};
+}
 
 node node::make_flag(bool value) {
     node result;
@@ -175,7 +177,9 @@ void node::move_from(node& other) noexcept {
     other.reset_to_blank();
 }
 
-node::node(node&& other) noexcept { move_from(other); }
+node::node(node&& other) noexcept {
+    move_from(other);
+}
 
 node& node::operator=(node&& other) noexcept {
     if (this != &other) {

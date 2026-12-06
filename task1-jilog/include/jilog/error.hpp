@@ -37,7 +37,9 @@ public:
     syntax_error(const position& pos, const std::string& reason)
         : error(format_diagnostic(pos, reason)), pos_(pos) {}
 
-    const position& where() const noexcept { return pos_; }
+    const position& where() const noexcept {
+        return pos_;
+    }
 
 private:
     position pos_;

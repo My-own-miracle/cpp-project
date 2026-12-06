@@ -37,7 +37,9 @@ struct token {
     std::string text;
 };
 
-bool is_digit(int byte) { return byte >= '0' && byte <= '9'; }
+bool is_digit(int byte) {
+    return byte >= '0' && byte <= '9';
+}
 
 int hex_digit(int byte) {
     if (byte >= '0' && byte <= '9') {
@@ -132,8 +134,7 @@ public:
                 if (!decoded.ok) {
                     throw syntax_error(start, "недопустим некорректный UTF-8");
                 }
-                throw syntax_error(start,
-                                   "недопустим символ вне строки (допустим только ASCII)");
+                throw syntax_error(start, "недопустим символ вне строки (допустим только ASCII)");
             }
             throw syntax_error(start,
                                std::string("недопустим символ '") + static_cast<char>(byte) + "'");
@@ -148,7 +149,9 @@ private:
         return result;
     }
 
-    position here() const { return {line_, column_}; }
+    position here() const {
+        return {line_, column_};
+    }
 
     int peek_byte() const {
         return pos_ < src_.size() ? static_cast<unsigned char>(src_[pos_]) : -1;
@@ -187,8 +190,7 @@ private:
         for (const char expected : literal) {
             const int byte = peek_byte();
             if (byte < 0 || static_cast<unsigned char>(expected) != byte) {
-                throw syntax_error(start,
-                                   "ожидался токен: литерал '" + std::string(literal) + "'");
+                throw syntax_error(start, "ожидался токен: литерал '" + std::string(literal) + "'");
             }
             advance_ascii();
         }
@@ -377,7 +379,9 @@ public:
     }
 
 private:
-    void advance() { current_ = tok_.next(); }
+    void advance() {
+        current_ = tok_.next();
+    }
 
     node parse_value(std::size_t level) {
         switch (current_.kind) {

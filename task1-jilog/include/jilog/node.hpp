@@ -27,7 +27,9 @@ public:
     static node make_list();
     static node make_table();
 
-    kind get_kind() const noexcept { return kind_; }
+    kind get_kind() const noexcept {
+        return kind_;
+    }
 
     // Типизированный доступ; неверный вид -> type_error.
     bool as_flag() const;
@@ -36,7 +38,9 @@ public:
 
     // Число элементов в списке/таблице; для остальных видов 0.
     std::size_t size() const noexcept;
-    bool empty() const noexcept { return size() == 0; }
+    bool empty() const noexcept {
+        return size() == 0;
+    }
 
     // Доступ по индексу (список) и по ключу (таблица).
     // Неверный вид -> type_error; промах -> std::out_of_range.
@@ -49,8 +53,8 @@ public:
     const node& value_at(std::size_t index) const;
 
     // Конструирование контейнеров.
-    void push_back(node item);              // только для списка
-    void set(std::string key, node value);  // только для таблицы, уникальные ключи (B=2)
+    void push_back(node item);             // только для списка
+    void set(std::string key, node value); // только для таблицы, уникальные ключи (B=2)
 
     node(const node&) = default;
     node& operator=(const node&) = default;
@@ -59,7 +63,9 @@ public:
     ~node() = default;
 
     bool operator==(const node& other) const;
-    bool operator!=(const node& other) const { return !(*this == other); }
+    bool operator!=(const node& other) const {
+        return !(*this == other);
+    }
 
 private:
     void reset_to_blank() noexcept;

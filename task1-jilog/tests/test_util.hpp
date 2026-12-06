@@ -15,8 +15,7 @@ inline std::string diagnostic_prefix(std::size_t line, std::size_t column) {
 
 // Проверяет, что fn бросает syntax_error ровно в координате (line, column),
 // с шаблонным префиксом и словом-маркером причины.
-template <typename Fn>
-void expect_syntax_at(Fn&& fn, std::size_t line, std::size_t column) {
+template <typename Fn> void expect_syntax_at(Fn&& fn, std::size_t line, std::size_t column) {
     try {
         fn();
         FAIL("ожидалось syntax_error, но разбор завершился успешно");

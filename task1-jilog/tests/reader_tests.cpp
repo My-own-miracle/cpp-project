@@ -17,7 +17,9 @@ using testutil::expect_syntax_at;
 
 namespace {
 
-node parse(const std::string& text) { return reader{}.parse(text); }
+node parse(const std::string& text) {
+    return reader{}.parse(text);
+}
 
 std::string nested_lists(std::size_t depth) {
     return std::string(depth, '[') + std::string(depth, ']');
@@ -95,7 +97,7 @@ TEST_CASE("reader: NUL и LF внутри строки сохраняются") 
     CHECK(text[4] == 'c');
 }
 
-TEST_CASE("reader: глубина по умолчанию E, границы") { // §6.1.7
+TEST_CASE("reader: глубина по умолчанию E, границы") {              // §6.1.7
     CHECK(parse(nested_lists(159)).get_kind() == node::kind::list); // E - 1
     expect_syntax_at([&] { parse(nested_lists(161)); }, 1, 161);    // E + 1
 }

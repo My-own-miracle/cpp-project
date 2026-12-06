@@ -25,7 +25,9 @@ public:
     node parse(std::string_view text) const;
     node parse_stream(std::istream& in) const;
 
-    const options& opts() const noexcept { return options_; }
+    const options& opts() const noexcept {
+        return options_;
+    }
 
 private:
     options options_{};
