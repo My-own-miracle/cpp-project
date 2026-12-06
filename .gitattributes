@@ -1,0 +1,19 @@
+# Normalize line endings for a Linux-first toolchain.
+* text=auto eol=lf
+
+# Source and build files are text.
+*.h        text eol=lf
+*.hpp      text eol=lf
+*.cpp      text eol=lf
+*.cc       text eol=lf
+*.cmake    text eol=lf
+CMakeLists.txt text eol=lf
+*.md       text eol=lf
+*.json     text eol=lf
+*.txt      text eol=lf
+*.yml      text eol=lf
+
+# Binary artifacts must never be converted.
+*.bin      binary
+*.pgm      binary
+*.png      binary
