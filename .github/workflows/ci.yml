@@ -75,7 +75,7 @@ jobs:
           find_package(jilog CONFIG REQUIRED)
           add_executable(consumer main.cpp)
           target_link_libraries(consumer PRIVATE jilog::jilog)
-EOF
+          EOF
           cat > "$RUNNER_TEMP/consumer/main.cpp" <<'EOF'
           #include <jilog/jilog.hpp>
           #include <iostream>
@@ -84,7 +84,7 @@ EOF
             std::cout << jilog::writer{}.dump(value) << '\n';
             return value["ok"].as_flag() ? 0 : 1;
           }
-EOF
+          EOF
           cmake -S "$RUNNER_TEMP/consumer" -B "$RUNNER_TEMP/consumer/build" \
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
           cmake --build "$RUNNER_TEMP/consumer/build" --parallel
