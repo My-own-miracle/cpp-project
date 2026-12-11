@@ -158,3 +158,61 @@ jobs:
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/lablog-prefix"
           cmake --build "$RUNNER_TEMP/lablog-consumer/build" --parallel
           "$RUNNER_TEMP/lablog-consumer/build/consumer"
+
+  install-and-consume-task3:
+    name: install + find_package (task3 third-party usage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and install
+        run: |
+          cmake -S task3-wavebench -B build -DCMAKE_BUILD_TYPE=Release \
+            -DWAVEBENCH_BUILD_TESTS=OFF -DWAVEBENCH_BUILD_EXAMPLES=OFF \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/wavebench-prefix"
+          cmake --build build --parallel
+          cmake --install build
+      - name: Consume via find_package
+        run: |
+          mkdir -p "$RUNNER_TEMP/wavebench-consumer"
+          cat > "$RUNNER_TEMP/wavebench-consumer/CMakeLists.txt" <<'EOF'
+          cmake_minimum_required(VERSION 3.16)
+          project(consumer LANGUAGES CXX)
+          set(CMAKE_CXX_STANDARD 20)
+          find_package(wavebench CONFIG REQUIRED)
+          add_executable(consumer main.cpp)
+          target_link_libraries(consumer PRIVATE wavebench::wavebench)
+          EOF
+          cat > "$RUNNER_TEMP/wavebench-consumer/main.cpp" <<'EOF'
+          #include <wavebench/wavebench.hpp>
+          #include <cmath>
+          #include <filesystem>
+          #include <numbers>
+          int main() {
+            wavebench::config cfg;
+            cfg.grid_w = 32;
+            cfg.grid_h = 32;
+            cfg.rho = 0.5;
+            cfg.gamma = 0.1;
+            cfg.initial = [](double x, double y) {
+              return std::sin(std::numbers::pi * x) * std::sin(std::numbers::pi * y);
+            };
+            cfg.early_stop = false;
+            cfg.snapshot_every = 0;
+            cfg.threads = 2;
+            cfg.regions = 2;
+            wavebench::bench wall(cfg);
+            wall.run(5);
+            const auto file = std::filesystem::temp_directory_path() / "wavebench-ci.bin";
+            wall.snapshot(file);
+            const auto frame = wavebench::read_frame(file);
+            std::filesystem::remove(file);
+            return (frame.width == 32 && frame.height == 32 &&
+                    frame.values.size() == 32U * 32U)
+                       ? 0
+                       : 1;
+          }
+          EOF
+          cmake -S "$RUNNER_TEMP/wavebench-consumer" -B "$RUNNER_TEMP/wavebench-consumer/build" \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/wavebench-prefix"
+          cmake --build "$RUNNER_TEMP/wavebench-consumer/build" --parallel
+          "$RUNNER_TEMP/wavebench-consumer/build/consumer"
