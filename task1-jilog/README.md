@@ -193,42 +193,94 @@ ctest --test-dir build-asan --output-on-failure
 
 ## Использование из стороннего проекта
 
-Установка и подключение как обычной библиотеки:
+### 1) Собрать и установить
+
+Из каталога `task1-jilog`:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-cmake --install build --prefix /opt/jilog
+cmake --install build --prefix "$HOME/.local/jilog"
 ```
 
-В стороннем проекте — только публичный заголовок `jilog/jilog.hpp`:
+Ставится: заголовки `include/jilog/*.hpp`, статическая `libjilog.a` и
+CMake-конфиг пакета (цель `jilog::jilog`). Если нужна только библиотека:
+`-DJILOG_BUILD_TESTS=OFF -DJILOG_BUILD_EXAMPLES=OFF`.
 
-```cpp
-#include <jilog/jilog.hpp>
-#include <iostream>
+### 2) Подключить в своём проекте
 
-int main() {
-    // чтение текста ЖИ-1
-    jilog::node value = jilog::reader{}.parse(R"({"sensor":"t-04","ok":true})");
-
-    // доступ к полям
-    bool ok = value["ok"].as_flag();
-
-    // каноническая запись
-    std::cout << jilog::writer{}.dump(value) << '\n';
-    return ok ? 0 : 1;
-}
-```
-
-`CMakeLists.txt` потребителя:
+Полный минимальный `CMakeLists.txt` потребителя:
 
 ```cmake
+cmake_minimum_required(VERSION 3.16)
+project(app LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 find_package(jilog CONFIG REQUIRED)
+
+add_executable(app main.cpp)
 target_link_libraries(app PRIVATE jilog::jilog)
 ```
 
-Готовый пример — `examples/jilog_demo.cpp` (цель `jilog_demo`): читает файл
-или `stdin`, печатает канонический вид, корректно обрабатывает ошибки.
+Сборка (для нестандартного префикса укажите его в `CMAKE_PREFIX_PATH`):
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/.local/jilog"
+cmake --build build
+./build/app
+```
+
+### 3) Код
+
+Достаточно одного публичного заголовка `jilog/jilog.hpp`:
+
+```cpp
+#include <jilog/jilog.hpp>
+
+#include <iostream>
+#include <string>
+
+int main() {
+    const std::string text = R"({"sensor":"t-04","ok":true})";
+    try {
+        jilog::node value = jilog::reader{}.parse(text);
+        const bool ok = value["ok"].as_flag();
+
+        jilog::writer::options options;
+        options.pretty = true;
+        std::cout << jilog::writer{options}.dump(value);
+        return ok ? 0 : 1;
+    } catch (const jilog::error& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
+```
+
+Готовый пример (цель `jilog_demo`) собирается вместе с библиотекой:
+
+```sh
+./build/jilog_demo path/to/file.ji1   # без аргумента читает stdin
+```
+
+Он печатает канонический отступный вид и корректно сообщает ошибки.
+
+### Публичный API (кратко)
+
+- `jilog::reader` — `parse(std::string_view)`, `parse_stream(std::istream&)`;
+  опция `reader::options{max_depth}` (по умолчанию 160). Ошибки чтения —
+  `jilog::syntax_error` (наследник `jilog::error`, несёт `where()`).
+- `jilog::node` — `get_kind()`, `as_flag()`, `as_number()`, `as_text()`,
+  `size()/empty()`, `operator[](index)` для списка, `operator[](key)` для
+  таблицы, `key_at/value_at`. Неверный вид — `type_error`, промах —
+  `std::out_of_range`.
+- `jilog::writer` — `options{pretty, indent, escape_non_ascii}`,
+  `dump(node)`. Компактный режим без завершающего `\n`, отступный — с одним.
+- Все исключения наследуют `jilog::error` и ловятся как `std::exception`.
+
+Внутренние заголовки из `src/` не устанавливаются — пользователь работает
+только через публичный API.
 
 ## Известные ограничения
 
