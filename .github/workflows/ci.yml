@@ -7,16 +7,16 @@ on:
 
 jobs:
   build-and-test:
-    name: build-test (${{ matrix.cxx_name }}, ${{ matrix.build_type }})
+    name: ${{ matrix.task }} / ${{ matrix.compiler.name }} / ${{ matrix.build_type }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { cxx: g++, cxx_name: gcc, build_type: Debug }
-          - { cxx: g++, cxx_name: gcc, build_type: Release }
-          - { cxx: clang++, cxx_name: clang, build_type: Debug }
-          - { cxx: clang++, cxx_name: clang, build_type: Release }
+        task: [task1-jilog, task2-lablog]
+        build_type: [Debug, Release]
+        compiler:
+          - { cxx: g++, name: gcc }
+          - { cxx: clang++, name: clang }
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
@@ -25,17 +25,21 @@ jobs:
           sudo apt-get install -y g++ clang cmake
       - name: Configure
         run: >
-          cmake -S task1-jilog -B build
+          cmake -S ${{ matrix.task }} -B build
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
-          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
       - name: Build
         run: cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
   sanitizers:
-    name: sanitizers (ASan + UBSan)
+    name: sanitizers / ${{ matrix.task }} (ASan + UBSan)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [task1-jilog, task2-lablog]
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
@@ -44,7 +48,7 @@ jobs:
           sudo apt-get install -y clang cmake
       - name: Configure
         run: >
-          cmake -S task1-jilog -B build
+          cmake -S ${{ matrix.task }} -B build
           -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_CXX_COMPILER=clang++
           -DENABLE_SANITIZERS=ON
@@ -54,7 +58,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
   install-and-consume:
-    name: install + find_package (third-party usage)
+    name: install + find_package (task1 third-party usage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
