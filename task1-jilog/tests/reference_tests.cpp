@@ -1,16 +1,14 @@
 #include <doctest.h>
 
-#include "test_util.hpp"
-
 #include "jilog/reader.hpp"
 #include "jilog/writer.hpp"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
 using jilog::reader;
 using jilog::writer;
-using testutil::expect_syntax_at;
 
 namespace {
 

@@ -1,15 +1,17 @@
 #include <doctest.h>
 
-#include "test_util.hpp"
-
 #include "jilog/error.hpp"
 #include "jilog/reader.hpp"
 
+#include <cstddef>
+#include <functional>
 #include <string>
 
 using jilog::reader;
 using jilog::syntax_error;
-using testutil::expect_syntax_at;
+
+// Тестовый помощник (реализация в tests/test_util.cpp).
+void expect_syntax_at(const std::function<void()>& fn, std::size_t line, std::size_t column);
 
 namespace {
 
