@@ -11,6 +11,7 @@
 #include <iterator>
 #include <list>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <sys/stat.h>
@@ -301,10 +302,67 @@ struct logger::impl {
     std::size_t pending_sync_ = 0;
     std::size_t ops_since_compact_ = 0;
 };
-
 logger::logger(std::filesystem::path dir, config cfg) : impl_(std::make_unique<impl>(dir, cfg)) {}
 
 logger::~logger() = default;
+
+logger::iterator::iterator(const logger* owner, std::shared_ptr<const std::vector<label_t>> keys,
+                           std::size_t position)
+    : owner_(owner), keys_(std::move(keys)), position_(position) {}
+
+bool logger::iterator::at_end() const {
+    return !keys_ || position_ >= keys_->size();
+}
+
+record_view logger::iterator::operator*() const {
+    const label_t& key = (*keys_)[position_];
+    return record_view{key, owner_->read(key)};
+}
+
+logger::iterator& logger::iterator::operator++() {
+    ++position_;
+    return *this;
+}
+
+logger::iterator logger::iterator::operator++(int) {
+    iterator copy = *this;
+    ++(*this);
+    return copy;
+}
+
+bool logger::iterator::operator==(const iterator& other) const {
+    if (at_end() && other.at_end()) {
+        return true;
+    }
+    return keys_ == other.keys_ && position_ == other.position_;
+}
+
+bool logger::iterator::operator!=(const iterator& other) const {
+    return !(*this == other);
+}
+
+logger::iterator logger::begin() const {
+    auto keys = std::make_shared<std::vector<label_t>>();
+    keys->reserve(impl_->data_.size());
+    for (const auto& item : impl_->data_) {
+        keys->push_back(item.first);
+    }
+    return iterator(this, std::move(keys), 0);
+}
+
+logger::iterator logger::end() const {
+    return iterator(this, nullptr, 0);
+}
+
+std::pair<logger::iterator, logger::iterator> logger::range(const label_t& from,
+                                                            const label_t& to) const {
+    auto keys = std::make_shared<std::vector<label_t>>();
+    for (auto it = impl_->data_.lower_bound(from); it != impl_->data_.end() && it->first < to;
+         ++it) {
+        keys->push_back(it->first);
+    }
+    return {iterator(this, keys, 0), iterator(this, keys, keys->size())};
+}
 
 std::optional<value_t> logger::record(label_t label, value_t value) {
     std::optional<value_t> previous = impl_->value_of(label);
