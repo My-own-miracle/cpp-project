@@ -11,6 +11,7 @@
 | 2026-12-06 | opencode (deepseek) | Параллельный bench: G=0, два барьера, редукция максимума, stop/NaN/снимки | `src/bench.cpp` |
 | 2026-12-06 | opencode (deepseek) | Тесты: КП, края, энергия/симметрия/сходимость, бит-в-бит, stop, NaN, снимки, стресс | `tests/*` |
 | 2026-12-06 | opencode (deepseek) | CI: task3 в матрице gcc/clang и отдельный TSAN-job | `.github/workflows/ci.yml` |
+| 2026-12-06 | opencode (deepseek) | Сторонний пользователь: install/find_package, пример, публичный API | `CMakeLists.txt`, `cmake/wavebenchConfig.cmake.in`, `examples/wavebench_demo.cpp`, `README.md` |
 
 Замечание: значения КП вычислены по формулам схемы (калькулятор), с проверкой
 двойным пересчётом; реализация лишь сверяется с ними тестом.

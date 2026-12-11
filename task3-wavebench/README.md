@@ -222,6 +222,92 @@ u^2[0][4]   = 2·0.014086627842 − 0
 **ThreadSanitizer — чисто** (прогон ~3 мин с стресс-тестом). CI собирает
 task3 в матрице gcc/clang × Debug/Release и отдельным TSAN-job.
 
+## Использование из стороннего проекта
+
+### 1) Собрать и установить
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cmake --install build --prefix "$HOME/.local/wavebench"
+```
+
+Ставится: заголовки `include/wavebench/*.hpp`, `libwavebench.a` и CMake-конфиг
+(цель `wavebench::wavebench`, зависимость `Threads`). Только библиотека:
+`-DWAVEBENCH_BUILD_TESTS=OFF -DWAVEBENCH_BUILD_EXAMPLES=OFF`.
+
+### 2) Подключить в своём проекте
+
+```cmake
+cmake_minimum_required(VERSION 3.16)
+project(app LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(wavebench CONFIG REQUIRED)
+add_executable(app main.cpp)
+target_link_libraries(app PRIVATE wavebench::wavebench)
+```
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/.local/wavebench"
+cmake --build build
+```
+
+### 3) Код
+
+```cpp
+#include <wavebench/wavebench.hpp>
+
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+#include <numbers>
+
+int main() {
+    try {
+        wavebench::config cfg;
+        cfg.grid_w = 64;
+        cfg.grid_h = 64;
+        cfg.rho = 0.5;
+        cfg.gamma = 0.1;
+        cfg.edges = wavebench::edge_condition::reflective;
+        cfg.initial = [](double x, double y) {
+            return 0.1 * std::sin(std::numbers::pi * x) * std::sin(std::numbers::pi * y);
+        };
+        cfg.early_stop = false;
+        cfg.snapshot_every = 0;
+
+        wavebench::bench wall(cfg); // threads по умолчанию = clamp(hw, 2, 16)
+        wall.run(100);
+        std::cout << "steps=" << wall.steps_done() << '\n';
+
+        const auto file = std::filesystem::temp_directory_path() / "frame.bin";
+        wall.snapshot(file);
+        const auto f = wavebench::read_frame(file);
+        std::cout << f.width << "x" << f.height << " step=" << f.step << '\n';
+        return 0;
+    } catch (const wavebench::error& error) {
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
+```
+
+Готовый пример — `examples/wavebench_demo.cpp` (цель `wavebench_demo`).
+
+### Публичный API (кратко)
+
+- `config` — сетка, `rho`, `gamma`, `initial`/`initial_prev`, края (`edges`),
+  декомпозиция (`decomp`), `threads`, `regions`, `early_stop`, `epsilon_amp`,
+  `snapshot_every`, `snapshot_dir`, `collect_energy`, тестовый хук `inject_nan`.
+- `bench` — `run(max_steps)`, `stop()`, `snapshot(file)`, `field()`,
+  `steps_done()`, `is_running()`, `stats()`.
+- `metrics` — `steps`, `threads`, `energy_profile`.
+- `frame`, `read_frame`, `write_frame` — формат `WBCH`.
+- Ошибки: `error` → `config_error`, `numerics_error`.
+
+Требования: C++20, POSIX threads, Linux/WSL.
+
 ## Известные ограничения
 
 - Реализованы все три края (T=0/1/2); вариант использует T=1.
