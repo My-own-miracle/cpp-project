@@ -41,6 +41,9 @@ public:
     std::size_t size() const noexcept; // число живых меток
     std::size_t journal_size() const;  // байт в текущем журнале
 
+    // Диагностика (в т.ч. для теста порядка вытеснения): значение сейчас в ОЗУ.
+    bool is_resident(const label_t& label) const;
+
     // Полный снимок живого состояния в summary.bin (temp -> fsync -> rename),
     // затем журнал обрезается до заголовка.
     void summary();

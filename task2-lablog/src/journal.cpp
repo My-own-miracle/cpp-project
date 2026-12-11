@@ -294,13 +294,23 @@ void journal_file::append_payload(const std::vector<std::uint8_t>& payload) {
 void journal_file::append_record(const std::string& label, const std::string& value) {
     const std::vector<std::uint8_t> payload = encode_record_payload(label, value);
     append_payload(payload);
-    entries_.push_back(journal_entry{op_code::record, label, value});
+    if (cache_entries_) {
+        entries_.push_back(journal_entry{op_code::record, label, value});
+    }
 }
 
 void journal_file::append_erase(const std::string& label) {
     const std::vector<std::uint8_t> payload = encode_erase_payload(label);
     append_payload(payload);
-    entries_.push_back(journal_entry{op_code::erase, label, std::nullopt});
+    if (cache_entries_) {
+        entries_.push_back(journal_entry{op_code::erase, label, std::nullopt});
+    }
+}
+
+void journal_file::disable_entries_cache() {
+    cache_entries_ = false;
+    entries_.clear();
+    entries_.shrink_to_fit();
 }
 
 void journal_file::fsync_now() {

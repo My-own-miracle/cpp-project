@@ -52,6 +52,10 @@ public:
     void fsync_now();
     void reset_to_header();
 
+    // Отключает удержание разобранных записей в ОЗУ (нужно для вытеснения):
+    // после этого append не копит entries_, а чтение идёт с диска.
+    void disable_entries_cache();
+
     std::size_t size() const noexcept {
         return size_;
     }
@@ -67,6 +71,7 @@ private:
     std::filesystem::path path_;
     std::size_t size_ = 0;
     std::vector<journal_entry> entries_;
+    bool cache_entries_ = true;
 };
 
 } // namespace lablog::detail

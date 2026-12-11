@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <fcntl.h>
 #include <filesystem>
+#include <iterator>
+#include <list>
 #include <map>
 #include <optional>
 #include <string>
@@ -92,7 +94,9 @@ void write_summary_atomic(const std::filesystem::path& dir,
 
 struct logger::impl {
     struct entry {
-        std::optional<value_t> value; // nullopt — значение вытеснено из ОЗУ (шаг 7)
+        std::optional<value_t> value; // nullopt — значение вытеснено из ОЗУ
+        std::list<label_t>::iterator fifo_pos{};
+        bool in_fifo = false;
     };
 
     impl(const std::filesystem::path& dir, config cfg)
@@ -101,6 +105,9 @@ struct logger::impl {
         for (const auto& item : journal_.entries()) {
             apply(item);
         }
+        // Дальше записи журнала не держим в ОЗУ — читаем с диска по требованию.
+        journal_.disable_entries_cache();
+        enforce_limit();
     }
 
     ~impl() {
@@ -138,9 +145,65 @@ struct logger::impl {
 
     void apply(const detail::journal_entry& item) {
         if (item.op == detail::op_code::record) {
-            data_[item.label] = entry{item.value};
+            if (item.value.has_value()) {
+                apply_record(item.label, *item.value);
+            }
         } else {
-            data_.erase(item.label);
+            apply_erase(item.label);
+        }
+    }
+
+    void apply_record(label_t label, value_t value) {
+        const auto it = data_.find(label);
+        if (it != data_.end()) {
+            if (it->second.value.has_value()) {
+                ram_used_ -= it->first.size() + it->second.value->size();
+            }
+            it->second.value = std::move(value);
+            ram_used_ += it->first.size() + it->second.value->size();
+            if (!it->second.in_fifo) {
+                fifo_.push_back(it->first);
+                it->second.fifo_pos = std::prev(fifo_.end());
+                it->second.in_fifo = true;
+            }
+            return;
+        }
+        auto [pos, inserted] = data_.emplace(std::move(label), entry{});
+        (void)inserted;
+        pos->second.value = std::move(value);
+        ram_used_ += pos->first.size() + pos->second.value->size();
+        fifo_.push_back(pos->first);
+        pos->second.fifo_pos = std::prev(fifo_.end());
+        pos->second.in_fifo = true;
+    }
+
+    void apply_erase(const label_t& label) {
+        const auto it = data_.find(label);
+        if (it == data_.end()) {
+            return;
+        }
+        if (it->second.in_fifo) {
+            fifo_.erase(it->second.fifo_pos);
+            it->second.in_fifo = false;
+        }
+        if (it->second.value.has_value()) {
+            ram_used_ -= it->first.size() + it->second.value->size();
+        }
+        data_.erase(it);
+    }
+
+    // FIFO: вытесняем самые старые по вставке, пока не влезаем в ram_limit.
+    void enforce_limit() {
+        while (ram_used_ > cfg_.ram_limit && !fifo_.empty()) {
+            label_t oldest = std::move(fifo_.front());
+            fifo_.pop_front();
+            const auto it = data_.find(oldest);
+            if (it == data_.end() || !it->second.value.has_value()) {
+                continue;
+            }
+            ram_used_ -= it->first.size() + it->second.value->size();
+            it->second.value = std::nullopt;
+            it->second.in_fifo = false;
         }
     }
 
@@ -155,9 +218,39 @@ struct logger::impl {
         return load_from_disk(label);
     }
 
-    // Заглушка до шага вытеснения: будет читать значение с диска.
-    std::optional<value_t> load_from_disk(const label_t& /*label*/) const {
-        return std::nullopt;
+    bool is_resident(const label_t& label) const {
+        const auto it = data_.find(label);
+        return it != data_.end() && it->second.value.has_value();
+    }
+
+    void scan_file_for(const std::filesystem::path& path, const label_t& label,
+                       std::optional<value_t>& result) const {
+        std::error_code ec;
+        const bool present = std::filesystem::exists(path, ec);
+        if (ec) {
+            throw io_error(ec.value(), "stat " + path.string());
+        }
+        if (!present) {
+            return;
+        }
+        for (const auto& item : detail::read_records_file(path)) {
+            if (item.label != label) {
+                continue;
+            }
+            if (item.op == detail::op_code::record) {
+                result = item.value;
+            } else {
+                result = std::nullopt;
+            }
+        }
+    }
+
+    // C7: значение вытесненной метки читается с диска (сводка, затем журнал).
+    std::optional<value_t> load_from_disk(const label_t& label) const {
+        std::optional<value_t> result;
+        scan_file_for(dir_ / "summary.bin", label, result);
+        scan_file_for(dir_ / "journal.bin", label, result);
+        return result;
     }
 
     std::vector<std::uint8_t> summary_bytes() const {
@@ -171,7 +264,7 @@ struct logger::impl {
                 value = load_from_disk(label);
             }
             if (!value.has_value()) {
-                continue; // недостижимо до реализации вытеснения
+                continue;
             }
             const auto payload = detail::encode_record_payload(label, *value);
             const auto frame = detail::encode_frame(payload);
@@ -199,10 +292,12 @@ struct logger::impl {
         }
     }
 
-    [[maybe_unused]] config cfg_;
+    config cfg_;
     std::filesystem::path dir_;
     detail::journal_file journal_;
     std::map<label_t, entry> data_;
+    std::list<label_t> fifo_;
+    std::size_t ram_used_ = 0;
     std::size_t pending_sync_ = 0;
     std::size_t ops_since_compact_ = 0;
 };
@@ -217,12 +312,8 @@ std::optional<value_t> logger::record(label_t label, value_t value) {
     // C1: сначала журнал (может бросить io_error — тогда память не меняется).
     impl_->journal_.append_record(label, value);
 
-    const auto it = impl_->data_.find(label);
-    if (it != impl_->data_.end()) {
-        it->second.value = std::move(value);
-    } else {
-        impl_->data_.emplace(std::move(label), impl::entry{std::move(value)});
-    }
+    impl_->apply_record(std::move(label), std::move(value));
+    impl_->enforce_limit();
     impl_->after_mutation();
     return previous;
 }
@@ -232,15 +323,14 @@ std::optional<value_t> logger::read(const label_t& label) const {
 }
 
 std::optional<value_t> logger::erase(const label_t& label) {
-    const auto it = impl_->data_.find(label);
-    if (it == impl_->data_.end()) {
+    if (impl_->data_.find(label) == impl_->data_.end()) {
         return std::nullopt; // стёртой/отсутствующей метки нет — состояние не меняется
     }
     std::optional<value_t> previous = impl_->value_of(label);
 
     // C2: tombstone в журнал, затем удаление из памяти.
     impl_->journal_.append_erase(label);
-    impl_->data_.erase(label);
+    impl_->apply_erase(label);
     impl_->after_mutation();
     return previous;
 }
@@ -251,6 +341,10 @@ std::size_t logger::size() const noexcept {
 
 std::size_t logger::journal_size() const {
     return impl_->journal_.size();
+}
+
+bool logger::is_resident(const label_t& label) const {
+    return impl_->is_resident(label);
 }
 
 void logger::summary() {
