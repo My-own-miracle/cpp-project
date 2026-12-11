@@ -233,6 +233,87 @@ CRC 7, версия 8, КП-1/КП-2 (9), восстановление 10–13, 
 вытеснение 17–18, ошибки 19–20, модельный oracle (§6.2, 3 seed),
 crash-injection (§6.3).
 
+## Использование из стороннего проекта
+
+### 1) Собрать и установить
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cmake --install build --prefix "$HOME/.local/lablog"
+```
+
+Ставится: заголовки `include/lablog/*.hpp`, `liblablog.a` и CMake-конфиг
+(цель `lablog::lablog`). Только библиотека без тестов/примеров:
+`-DLABLOG_BUILD_TESTS=OFF -DLABLOG_BUILD_EXAMPLES=OFF`.
+
+### 2) Подключить в своём проекте
+
+```cmake
+cmake_minimum_required(VERSION 3.16)
+project(app LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(lablog CONFIG REQUIRED)
+add_executable(app main.cpp)
+target_link_libraries(app PRIVATE lablog::lablog)
+```
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH="$HOME/.local/lablog"
+cmake --build build
+```
+
+### 3) Код
+
+```cpp
+#include <lablog/lablog.hpp>
+
+#include <filesystem>
+#include <iostream>
+
+int main() {
+    try {
+        lablog::logger log(std::filesystem::temp_directory_path() / "lablog-app");
+
+        log.record("sensor/temp", "21.5"); // возвращает прежнее значение (optional)
+        if (const auto value = log.read("sensor/temp")) {
+            std::cout << *value << '\n'; // из ОЗУ или с диска (C7)
+        }
+
+        for (const auto& item : log) { // отсортированный обход (C6)
+            std::cout << item.key << " = " << (item.value ? *item.value : "<none>") << '\n';
+        }
+
+        log.erase("sensor/temp"); // tombstone
+        log.summary();            // сводка + обрезка журнала
+        std::cout << "size=" << log.size() << " journal=" << log.journal_size() << '\n';
+        return 0;
+    } catch (const lablog::error& error) { // все ошибки наследуют lablog::error
+        std::cerr << error.what() << '\n';
+        return 1;
+    }
+}
+```
+
+Готовый пример — `examples/lablog_demo.cpp` (цель `lablog_demo`).
+
+### Публичный API (кратко)
+
+- `lablog::logger(dir, config)` — открывает/создаёт базу, восстанавливает
+  состояние из `summary.bin` + `journal.bin`.
+- `record(label, value) -> std::optional<value_t>` — прежнее значение;
+  `read(label)`; `erase(label)`.
+- `size()`, `journal_size()`, `is_resident(label)` (диагностика вытеснения).
+- `begin()/end()`, `range(from, to)` — обход `record_view{key, optional value}`
+  в отсортированном порядке; диапазон `[from, to)`.
+- `summary()`, `compact()` — консистентный чекпоинт (сводка + обрезка журнала).
+- `config{ram_limit, fault_write_bytes, fault_after_fsync}` — лимит ОЗУ и
+  тестовый хук инъекции отказа.
+- Ошибки: `error` → `io_error`, `corrupt_error` → `unknown_version`.
+
+Требования: C++20, POSIX (`open/pread/pwrite/fsync/rename`), Linux/WSL.
+
 ## Известные ограничения
 
 - Семантика `compact()`/`summary()` и правила §3.3–3.5 приняты по инвариантам

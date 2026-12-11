@@ -13,6 +13,7 @@
 | 2026-12-06 | opencode (deepseek) | FIFO-вытеснение, чтение вытесненных с диска | `src/logger.cpp`, `tests/eviction_tests.cpp` |
 | 2026-12-06 | opencode (deepseek) | Итератор и диапазон `[from,to)`, семантика C5 | `include/lablog/logger.hpp`, `src/logger.cpp`, `tests/iterator_tests.cpp` |
 | 2026-12-06 | opencode (deepseek) | Инъекция отказа, oracle-тест, тесты ошибок | `src/journal.cpp`, `src/logger.cpp`, `tests/crash_tests.cpp`, `tests/oracle_tests.cpp`, `tests/errors_tests.cpp` |
+| 2026-12-06 | opencode (deepseek) | Использование из стороннего проекта: install/find_package, пример, публичный API | `CMakeLists.txt`, `cmake/lablogConfig.cmake.in`, `examples/lablog_demo.cpp`, `README.md` |
 
 Замечание: значения CRC32 сверены с обязательными тест-векторами §4.5
 (`""`, `"123456789"`, `"The quick brown fox ..."`). Эти же байты станут
