@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [task1-jilog, task2-lablog]
+        task: [task1-jilog, task2-lablog, task3-wavebench]
         build_type: [Debug, Release]
         compiler:
           - { cxx: g++, name: gcc }
@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [task1-jilog, task2-lablog]
+        task: [task1-jilog, task2-lablog, task3-wavebench]
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
@@ -52,6 +52,27 @@ jobs:
           -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_CXX_COMPILER=clang++
           -DENABLE_SANITIZERS=ON
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  task3-tsan:
+    name: task3 (wavebench) ThreadSanitizer
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake
+      - name: Configure
+        run: >
+          cmake -S task3-wavebench -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER=clang++
+          -DENABLE_TSAN=ON
       - name: Build
         run: cmake --build build --parallel
       - name: Test
