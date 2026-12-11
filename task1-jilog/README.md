@@ -26,6 +26,14 @@ ctest --test-dir build-asan --output-on-failure
 
 Тестовый фреймворк — doctest (single-header, `third_party/doctest.h`).
 
+## CI
+
+В `.github/workflows/ci.yml` настроен GitHub Actions:
+- сборка и тесты в матрице `gcc`/`clang` × `Debug`/`Release`;
+- отдельный job с `-DENABLE_SANITIZERS=ON` (ASan + UBSan);
+- job «install + find_package», который ставит библиотеку в префикс и
+  собирает сторонний потребитель через `find_package(jilog CONFIG)`.
+
 ## Мой вариант
 
 `V = 10`.
@@ -119,12 +127,22 @@ ctest --test-dir build-asan --output-on-failure
 | `-0` | `-0.0` | `-0` |
 | `-12` | `-12.0` | `-12` |
 
-## Асимптотика поиска ключа (C5)
+## Асимптотика поиска (C5) — на нескольких уровнях
 
-Таблица хранит ключи в порядке вставки (`std::vector<std::string>`) и
-индекс `std::map<std::string, std::size_t>` для поиска. Поиск/вставка —
-`O(log n)`, обход в порядке вставки — `O(n)`. Это проверяется тестом на
-таблице из 100 000 ключей.
+Один узел-таблица хранит ключи в порядке вставки (`std::vector<std::string>`)
+и индекс `std::map<std::string, std::size_t>`. Для таблицы из `n` ключей:
+- поиск/вставка ключа — `O(log n)`;
+- обход в порядке вставки — `O(n)`.
+
+Для **вложенной** структуры считаем по уровням, а не только на одном:
+- поиск по пути длины `d` (по одному ключу на уровень): `Σ_{i=1..d} log n_i`,
+  что при сопоставимых размерах даёт `O(d · log n)`;
+- полный обход всего дерева из `N` узлов — `O(N)`;
+- память — `O(N)`.
+
+Корректность поиска по нескольким уровням проверяет `tests/nested_tests.cpp`
+(цепочка из 64 уровней и дерево глубины 20 с шириной 50 на каждом уровне),
+плюс тест на плоской таблице из 100 000 ключей (`tests/hash_tests.cpp`).
 
 ## Архитектура
 
@@ -165,10 +183,52 @@ ctest --test-dir build-asan --output-on-failure
 | `tests/reference_tests.cpp` | эталонные таблицы §6.2 |
 | `tests/misinterpretations_tests.cpp` | десять неверных трактовок §5.3 |
 | `tests/hash_tests.cpp` | таблица на 100 000 ключей (C5) |
+| `tests/nested_tests.cpp` | поиск по нескольким уровням вложенности (C5) |
+| `tests/api_tests.cpp` | покрытие публичных функций `node`/`reader`/`writer`/ошибок |
+| `tests/test_util.cpp` | общий помощник тестов (без заголовочных файлов в `tests/`) |
 | `tests/fuzz_tests.cpp` | 10 000 мутаций (C9) |
 
 Санитайзеры: отдельная опция CMake `-DENABLE_SANITIZERS=ON` (ASan + UBSan);
 весь набор проходит чисто.
+
+## Использование из стороннего проекта
+
+Установка и подключение как обычной библиотеки:
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cmake --install build --prefix /opt/jilog
+```
+
+В стороннем проекте — только публичный заголовок `jilog/jilog.hpp`:
+
+```cpp
+#include <jilog/jilog.hpp>
+#include <iostream>
+
+int main() {
+    // чтение текста ЖИ-1
+    jilog::node value = jilog::reader{}.parse(R"({"sensor":"t-04","ok":true})");
+
+    // доступ к полям
+    bool ok = value["ok"].as_flag();
+
+    // каноническая запись
+    std::cout << jilog::writer{}.dump(value) << '\n';
+    return ok ? 0 : 1;
+}
+```
+
+`CMakeLists.txt` потребителя:
+
+```cmake
+find_package(jilog CONFIG REQUIRED)
+target_link_libraries(app PRIVATE jilog::jilog)
+```
+
+Готовый пример — `examples/jilog_demo.cpp` (цель `jilog_demo`): читает файл
+или `stdin`, печатает канонический вид, корректно обрабатывает ошибки.
 
 ## Известные ограничения
 
