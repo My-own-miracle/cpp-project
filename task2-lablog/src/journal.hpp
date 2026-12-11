@@ -2,6 +2,7 @@
 
 #include "lablog/error.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -11,6 +12,8 @@
 
 namespace lablog::detail {
 
+constexpr std::size_t kHeaderSize = 16;
+
 enum class op_code : std::uint8_t { record = 0x01, erase = 0x02 };
 
 struct journal_entry {
@@ -19,12 +22,19 @@ struct journal_entry {
     std::optional<std::string> value;
 };
 
+// Заголовок файла журнала/сводки: LABL + u32 version=1 + 8 нулевых байт.
+std::array<std::uint8_t, kHeaderSize> encode_header();
+
 // payload-кодирование (K = 0: строка/строка)
 std::vector<std::uint8_t> encode_record_payload(const std::string& label, const std::string& value);
 std::vector<std::uint8_t> encode_erase_payload(const std::string& label);
 
 // R = 1: [u32 length][payload][u32 CRC(payload)]
 std::vector<std::uint8_t> encode_frame(const std::vector<std::uint8_t>& payload);
+
+// Строгое чтение файла записей (журнал/сводка) без обрыва хвоста:
+// любое повреждение -> corrupt_error/unknown_version.
+std::vector<journal_entry> read_records_file(const std::filesystem::path& path);
 
 // Файл журнала: заголовок LABL/v1, append записей, восстановление с обрывом хвоста.
 class journal_file {
@@ -51,7 +61,6 @@ public:
 
 private:
     void initialize_header();
-    void validate_header(const std::uint8_t* header);
     void recover();
 
     int fd_ = -1;

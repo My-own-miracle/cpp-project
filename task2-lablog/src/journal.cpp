@@ -18,7 +18,6 @@ namespace lablog::detail {
 namespace {
 
 constexpr std::array<std::uint8_t, 4> kMagic{'L', 'A', 'B', 'L'};
-constexpr std::size_t kHeaderSize = 16;
 constexpr std::uint32_t kVersion = 1;
 
 void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
@@ -34,6 +33,18 @@ std::uint32_t get_u32(const std::uint8_t* bytes) {
            (static_cast<std::uint32_t>(bytes[3]) << 24);
 }
 
+void check_header_bytes(const std::uint8_t* header) {
+    for (std::size_t i = 0; i < kMagic.size(); ++i) {
+        if (header[i] != kMagic[i]) {
+            throw corrupt_error(0, "bad journal magic");
+        }
+    }
+    const std::uint32_t version = get_u32(header + 4);
+    if (version != kVersion) {
+        throw unknown_version(version, 4);
+    }
+}
+
 std::array<std::uint8_t, kHeaderSize> make_header() {
     std::array<std::uint8_t, kHeaderSize> header{};
     header[0] = kMagic[0];
@@ -43,7 +54,6 @@ std::array<std::uint8_t, kHeaderSize> make_header() {
     header[4] = 1; // версия u32 = 1, LE
     return header;
 }
-
 void pwrite_all(int fd, const std::uint8_t* data, std::size_t size, std::size_t offset) {
     std::size_t done = 0;
     while (done < size) {
@@ -194,7 +204,7 @@ journal_file::journal_file(const std::filesystem::path& path) : path_(path) {
         if (!pread_all(fd_, header.data(), header.size(), 0)) {
             throw corrupt_error(0, "journal header unreadable");
         }
-        validate_header(header.data());
+        check_header_bytes(header.data());
         recover();
     } catch (...) {
         ::close(fd_);
@@ -210,22 +220,10 @@ journal_file::~journal_file() {
 }
 
 void journal_file::initialize_header() {
-    const auto header = make_header();
+    const auto header = encode_header();
     pwrite_all(fd_, header.data(), header.size(), 0);
     size_ = kHeaderSize;
     entries_.clear();
-}
-
-void journal_file::validate_header(const std::uint8_t* header) {
-    for (std::size_t i = 0; i < kMagic.size(); ++i) {
-        if (header[i] != kMagic[i]) {
-            throw corrupt_error(0, "bad journal magic");
-        }
-    }
-    const std::uint32_t version = get_u32(header + 4);
-    if (version != kVersion) {
-        throw unknown_version(version, 4);
-    }
 }
 
 void journal_file::recover() {
@@ -318,6 +316,69 @@ void journal_file::reset_to_header() {
     size_ = kHeaderSize;
     entries_.clear();
     fsync_now();
+}
+
+std::array<std::uint8_t, kHeaderSize> encode_header() {
+    return make_header();
+}
+
+std::vector<journal_entry> read_records_file(const std::filesystem::path& path) {
+    const int fd = ::open(path.c_str(), O_RDONLY);
+    if (fd < 0) {
+        throw io_error(errno, "open " + path.string());
+    }
+
+    std::vector<std::uint8_t> file;
+    try {
+        struct stat info{};
+        if (::fstat(fd, &info) != 0) {
+            throw io_error(errno, "fstat " + path.string());
+        }
+        const auto size = static_cast<std::size_t>(info.st_size);
+        if (size < kHeaderSize) {
+            throw corrupt_error(0, "file header truncated");
+        }
+        file.resize(size);
+        if (!pread_all(fd, file.data(), size, 0)) {
+            throw corrupt_error(0, "file unreadable");
+        }
+    } catch (...) {
+        ::close(fd);
+        throw;
+    }
+    ::close(fd);
+
+    check_header_bytes(file.data());
+
+    std::vector<journal_entry> entries;
+    std::size_t offset = kHeaderSize;
+    while (offset < file.size()) {
+        if (file.size() - offset < 4) {
+            throw corrupt_error(offset, "truncated record length");
+        }
+        const std::uint32_t length = get_u32(file.data() + offset);
+        const std::size_t after_length = file.size() - offset - 4;
+        if (length == 0 || after_length < 4) {
+            throw corrupt_error(offset, "bad record length");
+        }
+        const auto payload_size = static_cast<std::size_t>(length);
+        if (payload_size > after_length - 4) {
+            throw corrupt_error(offset, "truncated record payload");
+        }
+        const std::uint8_t* payload_begin = file.data() + offset + 4;
+        const std::vector<std::uint8_t> payload(payload_begin, payload_begin + payload_size);
+        const std::uint32_t stored = get_u32(payload_begin + payload_size);
+        if (crc32(std::span<const std::uint8_t>(payload.data(), payload.size())) != stored) {
+            throw corrupt_error(offset, "record CRC mismatch");
+        }
+        journal_entry entry;
+        if (!decode_payload(payload, entry)) {
+            throw corrupt_error(offset, "malformed record");
+        }
+        entries.push_back(std::move(entry));
+        offset += 4 + payload_size + 4;
+    }
+    return entries;
 }
 
 } // namespace lablog::detail

@@ -41,6 +41,13 @@ public:
     std::size_t size() const noexcept; // число живых меток
     std::size_t journal_size() const;  // байт в текущем журнале
 
+    // Полный снимок живого состояния в summary.bin (temp -> fsync -> rename),
+    // затем журнал обрезается до заголовка.
+    void summary();
+
+    // Уплотнение: консистентный чекпоинт (сводка + обрезка журнала).
+    void compact();
+
 private:
     struct impl;
     std::unique_ptr<impl> impl_;
