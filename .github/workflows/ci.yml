@@ -7,16 +7,16 @@ on:
 
 jobs:
   build-and-test:
-    name: build-test (${{ matrix.cxx_name }}, ${{ matrix.build_type }})
+    name: ${{ matrix.task }} / ${{ matrix.compiler.name }} / ${{ matrix.build_type }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { cxx: g++, cxx_name: gcc, build_type: Debug }
-          - { cxx: g++, cxx_name: gcc, build_type: Release }
-          - { cxx: clang++, cxx_name: clang, build_type: Debug }
-          - { cxx: clang++, cxx_name: clang, build_type: Release }
+        task: [task1-jilog, task2-lablog]
+        build_type: [Debug, Release]
+        compiler:
+          - { cxx: g++, name: gcc }
+          - { cxx: clang++, name: clang }
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
@@ -25,17 +25,21 @@ jobs:
           sudo apt-get install -y g++ clang cmake
       - name: Configure
         run: >
-          cmake -S task1-jilog -B build
+          cmake -S ${{ matrix.task }} -B build
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
-          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
       - name: Build
         run: cmake --build build --parallel
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
   sanitizers:
-    name: sanitizers (ASan + UBSan)
+    name: sanitizers / ${{ matrix.task }} (ASan + UBSan)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [task1-jilog, task2-lablog]
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
@@ -44,7 +48,7 @@ jobs:
           sudo apt-get install -y clang cmake
       - name: Configure
         run: >
-          cmake -S task1-jilog -B build
+          cmake -S ${{ matrix.task }} -B build
           -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_CXX_COMPILER=clang++
           -DENABLE_SANITIZERS=ON
@@ -54,7 +58,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
   install-and-consume:
-    name: install + find_package (third-party usage)
+    name: install + find_package (task1 third-party usage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -89,3 +93,47 @@ jobs:
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
           cmake --build "$RUNNER_TEMP/consumer/build" --parallel
           "$RUNNER_TEMP/consumer/build/consumer"
+
+  install-and-consume-task2:
+    name: install + find_package (task2 third-party usage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and install
+        run: |
+          cmake -S task2-lablog -B build -DCMAKE_BUILD_TYPE=Release \
+            -DLABLOG_BUILD_TESTS=OFF -DLABLOG_BUILD_EXAMPLES=OFF \
+            -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/lablog-prefix"
+          cmake --build build --parallel
+          cmake --install build
+      - name: Consume via find_package
+        run: |
+          mkdir -p "$RUNNER_TEMP/lablog-consumer"
+          cat > "$RUNNER_TEMP/lablog-consumer/CMakeLists.txt" <<'EOF'
+          cmake_minimum_required(VERSION 3.16)
+          project(consumer LANGUAGES CXX)
+          set(CMAKE_CXX_STANDARD 20)
+          find_package(lablog CONFIG REQUIRED)
+          add_executable(consumer main.cpp)
+          target_link_libraries(consumer PRIVATE lablog::lablog)
+          EOF
+          cat > "$RUNNER_TEMP/lablog-consumer/main.cpp" <<'EOF'
+          #include <lablog/lablog.hpp>
+          #include <filesystem>
+          #include <iostream>
+          int main() {
+            const auto dir = std::filesystem::temp_directory_path() / "lablog-ci-consumer";
+            std::filesystem::remove_all(dir);
+            lablog::logger log(dir);
+            log.record("k", "v");
+            const auto value = log.read("k");
+            if (!value || *value != "v") { return 1; }
+            std::cout << "ok " << log.size() << '\n';
+            std::filesystem::remove_all(dir);
+            return 0;
+          }
+          EOF
+          cmake -S "$RUNNER_TEMP/lablog-consumer" -B "$RUNNER_TEMP/lablog-consumer/build" \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/lablog-prefix"
+          cmake --build "$RUNNER_TEMP/lablog-consumer/build" --parallel
+          "$RUNNER_TEMP/lablog-consumer/build/consumer"
