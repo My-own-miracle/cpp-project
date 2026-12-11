@@ -19,6 +19,12 @@ using value_t = std::string;
 
 struct config {
     std::size_t ram_limit = 1024 * 1024; // лимит ОЗУ (FIFO-вытеснение)
+
+    // Тестовая инъекция отказа (0 — выключено): при следующей мутации записать
+    // не более fault_write_bytes байт журнала и бросить io_error.
+    // fault_after_fsync=true моделирует «запись успела на диск» (fsync выполнен).
+    std::size_t fault_write_bytes = 0;
+    bool fault_after_fsync = false;
 };
 
 // Элемент перебора: ключ + текущее значение (nullopt, если метка стёрта).

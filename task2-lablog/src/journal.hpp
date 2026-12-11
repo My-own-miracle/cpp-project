@@ -56,6 +56,11 @@ public:
     // после этого append не копит entries_, а чтение идёт с диска.
     void disable_entries_cache();
 
+    // Тестовая инъекция отказа (одноразовая): записать не более write_limit
+    // байт очередной записи и бросить io_error. after_fsync=true — запись
+    // полная и fsync выполнен (имитация «запись успела на диск»).
+    void set_fault_injection(std::size_t write_limit, bool after_fsync);
+
     std::size_t size() const noexcept {
         return size_;
     }
@@ -72,6 +77,8 @@ private:
     std::size_t size_ = 0;
     std::vector<journal_entry> entries_;
     bool cache_entries_ = true;
+    std::size_t fault_write_bytes_ = 0;
+    bool fault_after_fsync_ = false;
 };
 
 } // namespace lablog::detail

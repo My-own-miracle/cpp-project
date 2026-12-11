@@ -282,13 +282,40 @@ void journal_file::recover() {
 void journal_file::append_payload(const std::vector<std::uint8_t>& payload) {
     const std::vector<std::uint8_t> frame = encode_frame(payload);
     const std::size_t old_size = size_;
+    const bool fault_enabled = fault_write_bytes_ != 0;
+    bool durable_fault = false;
     try {
-        pwrite_all(fd_, frame.data(), frame.size(), old_size);
+        if (!fault_enabled) {
+            pwrite_all(fd_, frame.data(), frame.size(), old_size);
+        } else {
+            const bool full = fault_write_bytes_ >= frame.size();
+            const std::size_t to_write = full ? frame.size() : fault_write_bytes_;
+            pwrite_all(fd_, frame.data(), to_write, old_size);
+            if (!full) {
+                throw io_error(EIO, "injected fault: partial journal write");
+            }
+            if (fault_after_fsync_) {
+                if (::fsync(fd_) != 0) {
+                    throw io_error(errno, "fsync after injected write");
+                }
+                size_ = old_size + frame.size();
+                durable_fault = true;
+                throw io_error(EIO, "injected fault: after fsync");
+            }
+            throw io_error(EIO, "injected fault: before fsync");
+        }
     } catch (...) {
-        ::ftruncate(fd_, static_cast<off_t>(old_size));
+        fault_write_bytes_ = 0;
+        fault_after_fsync_ = false;
+        if (!durable_fault) {
+            ::ftruncate(fd_, static_cast<off_t>(old_size));
+            size_ = old_size;
+        }
         throw;
     }
     size_ = old_size + frame.size();
+    fault_write_bytes_ = 0;
+    fault_after_fsync_ = false;
 }
 
 void journal_file::append_record(const std::string& label, const std::string& value) {
@@ -311,6 +338,11 @@ void journal_file::disable_entries_cache() {
     cache_entries_ = false;
     entries_.clear();
     entries_.shrink_to_fit();
+}
+
+void journal_file::set_fault_injection(std::size_t write_limit, bool after_fsync) {
+    fault_write_bytes_ = write_limit;
+    fault_after_fsync_ = after_fsync;
 }
 
 void journal_file::fsync_now() {

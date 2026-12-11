@@ -109,6 +109,7 @@ struct logger::impl {
         // Дальше записи журнала не держим в ОЗУ — читаем с диска по требованию.
         journal_.disable_entries_cache();
         enforce_limit();
+        journal_.set_fault_injection(cfg_.fault_write_bytes, cfg_.fault_after_fsync);
     }
 
     ~impl() {
