@@ -21,6 +21,7 @@ endif()
 add_library(lablog STATIC
     src/crc32.cpp
     src/journal.cpp
+    src/logger.cpp
 )
 target_include_directories(lablog PUBLIC include PRIVATE src)
 target_compile_features(lablog PUBLIC cxx_std_20)
