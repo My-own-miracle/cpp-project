@@ -31,7 +31,7 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -V
 
   sanitizers:
     name: sanitizers / ${{ matrix.task }} (ASan + UBSan)
@@ -55,7 +55,7 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -V
 
   task3-tsan:
     name: task3 (wavebench) ThreadSanitizer
@@ -76,7 +76,7 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure -V
 
   install-and-consume:
     name: install + find_package (task1 third-party usage)
